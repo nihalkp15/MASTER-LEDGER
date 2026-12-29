@@ -140,10 +140,10 @@
         .chart-wrap {
             position: relative;
             width: 100%;
-            height: 250px;
+            height: 270px;
         }
         @media (max-width: 767.98px) {
-            .chart-wrap { height: 210px; }
+            .chart-wrap { height: 230px; }
         }
 
         /* --- Calendar Grid --- */
@@ -313,7 +313,6 @@
             border-bottom: 1px solid var(--border-light);
         }
 
-        /* Group Headers (Income, Expense, Wage) */
         .group-header td {
             background-color: #f8fafc;
             color: var(--primary-dark);
@@ -326,7 +325,6 @@
             border-bottom: 1px solid var(--border-light);
         }
 
-        /* Individual Items */
         .item-row td {
             font-size: 0.85rem;
             font-weight: 600;
@@ -341,7 +339,6 @@
         .amt-out { color: var(--debit); font-weight: 700; }
         .amt-in { color: var(--credit); font-weight: 700; }
 
-        /* Closing Balance Footer */
         .closing-row td {
             background-color: var(--primary-dark);
             color: #ffffff;
@@ -368,7 +365,6 @@
             .modal-content { border: none !important; box-shadow: none !important; }
         }
 
-        /* Mobile Adjustments for Cashbook Table */
         @media (max-width: 767.98px) {
             .border-bottom-mobile {
                 border-bottom: 1px solid var(--border-light) !important;
@@ -383,8 +379,6 @@
                 margin-bottom: 0;
                 padding: 0;
             }
-            
-            /* The block card styling exactly mimicking your screenshot */
             .mobile-card-row {
                 background: var(--surface);
                 border: 1px solid var(--border) !important;
@@ -392,16 +386,14 @@
                 margin-bottom: 10px;
                 display: block;
             }
-            
             .group-header td {
-                 background-color: var(--surface);
-                 border: 1px solid var(--border) !important;
-                 border-radius: var(--radius);
-                 padding: 16px !important;
-                 margin-bottom: 10px;
-                 text-align: right !important; /* Forces the header text to the right on mobile */
+                background-color: var(--surface);
+                border: 1px solid var(--border) !important;
+                border-radius: var(--radius);
+                padding: 16px !important;
+                margin-bottom: 10px;
+                text-align: right !important;
             }
-            
             .closing-row td {
                 background-color: var(--primary-dark) !important;
                 color: #ffffff !important;
@@ -412,7 +404,6 @@
                 align-items: center;
                 margin-top: 10px;
             }
-            
             .cashbook-table td {
                 display: flex; justify-content: space-between; align-items: center;
                 padding: 12px 16px; border: none; border-bottom: 1px solid var(--border-light);
@@ -433,7 +424,7 @@
 </head>
 <body>
 
-    <script> window.APP_VERSION = 'v2.1.1'; </script>
+    <script> window.APP_VERSION = 'v2.2.0'; </script>
     <script src="navbar.js"></script>
 
     <main class="container-fluid py-4 mb-5 d-none" id="admin-content" style="max-width: 1280px;">
@@ -453,7 +444,7 @@
 
         <!-- KPI Row -->
         <div class="row g-3 mb-4">
-            <div class="col-12 col-md-5">
+            <div class="col-12 col-md-4">
                 <div class="ent-card h-100 p-3 p-md-4 d-flex flex-column justify-content-between">
                     <div>
                         <div class="ent-label">Total Period Income</div>
@@ -466,23 +457,26 @@
                 </div>
             </div>
 
-            <div class="col-6 col-md-3">
+            <div class="col-12 col-md-4">
                 <div class="ent-card h-100 p-3 p-md-4 d-flex flex-column justify-content-between">
                     <div>
                         <div class="ent-label">Total Period Expense</div>
                         <h3 class="fw-bold text-danger m-0 fin-math">₹ <span id="mtd-expense">0.00</span></h3>
                     </div>
-                    <div class="small text-muted fw-semibold mt-2" style="font-size: 0.7rem;">Excludes internal vault sweeps</div>
+                    <div class="kpi-chips fin-math">
+                        <span class="kpi-chip">Cash: <b>₹ <span id="mtd-cash-out">0.00</span></b></span>
+                        <span class="kpi-chip">UPI: <b>₹ <span id="mtd-upi-out">0.00</span></b></span>
+                    </div>
                 </div>
             </div>
 
-            <div class="col-6 col-md-4">
+            <div class="col-12 col-md-4">
                 <div class="ent-card ent-header-dark h-100 p-3 p-md-4 d-flex flex-column justify-content-between">
                     <div>
                         <div class="ent-label ent-label-light">Net Operating Cashflow</div>
                         <h3 class="fw-bold m-0 fin-math" id="mtd-profit">₹ 0.00</h3>
                     </div>
-                    <div style="font-size: 0.7rem; color: #94a3b8; font-weight: 600;" class="mt-2">INCOME MINUS EXPENSE (SELECTED MONTH)</div>
+                    <div style="font-size: 0.7rem; color: #94a3b8; font-weight: 600;" class="mt-2">INCOME MINUS EXPENSE (CASH + UPI)</div>
                 </div>
             </div>
         </div>
@@ -513,9 +507,9 @@
                     </div>
                     <div class="d-flex justify-content-between align-items-center border-bottom pb-2 mb-3">
                         <h6 class="fw-bold m-0 text-uppercase" style="font-size: 0.8rem; letter-spacing: 0.05em;">Expense Distribution</h6>
-                        <span class="ent-label m-0">By Category</span>
+                        <span class="ent-label m-0">Top 5 Categories</span>
                     </div>
-                    <div class="chart-wrap d-flex justify-content-center">
+                    <div class="chart-wrap">
                         <canvas id="expenseChart"></canvas>
                     </div>
                 </div>
