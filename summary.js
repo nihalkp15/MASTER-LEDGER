@@ -8,7 +8,7 @@ let expenseChartInst = null;
 
 // Global Time State
 let currentYear = new Date().getFullYear();
-let currentMonth = new Date().getMonth(); 
+let currentMonth = new Date().getMonth();
 let globalActivityDates = [];
 
 function toLocalDateKey(isoString) {
@@ -17,6 +17,17 @@ function toLocalDateKey(isoString) {
     const mo = String(d.getMonth() + 1).padStart(2, '0');
     const da = String(d.getDate()).padStart(2, '0');
     return `${yr}-${mo}-${da}`;
+}
+
+function formatCompactINR(val) {
+    if (val >= 100000) return '₹' + (val / 100000).toFixed(1).replace(/\.0$/, '') + 'L';
+    if (val >= 1000) return '₹' + (val / 1000).toFixed(1).replace(/\.0$/, '') + 'k';
+    return '₹' + val;
+}
+
+function truncateLabel(str, max = 14) {
+    if (!str) return '';
+    return str.length > max ? str.slice(0, max - 1) + '…' : str;
 }
 
 window.addEventListener('DOMContentLoaded', async () => {
@@ -49,7 +60,7 @@ window.addEventListener('DOMContentLoaded', async () => {
                 .select('name')
                 .eq('id', currentShopId)
                 .single();
-            if (shopData && shopData.name) currentShopName = shopData.name.toLowerCase(); // Lowercase per screenshot
+            if (shopData && shopData.name) currentShopName = shopData.name.toLowerCase();
 
             document.getElementById('admin-content').classList.remove('d-none');
             await fetchAnalyticsData();
@@ -146,9 +157,10 @@ function processTrendData(txns, year, month, daysInMonth) {
         const dStr = toLocalDateKey(t.created_at);
         if (!datesMap[dStr]) return;
 
+        const amt = parseFloat(t.amount) || 0;
         const isSweep = t.reference_note && (t.reference_note.includes('Transferred to Master Vault') || t.reference_note.includes('Automated'));
-        if (t.transaction_type === 'INCOME') datesMap[dStr].in += parseFloat(t.amount);
-        if (t.transaction_type === 'EXPENSE' && !isSweep) datesMap[dStr].out += parseFloat(t.amount);
+        if (t.transaction_type === 'INCOME') datesMap[dStr].in += amt;
+        if (t.transaction_type === 'EXPENSE' && !isSweep) datesMap[dStr].out += amt;
     });
 
     const labels = Object.keys(datesMap).sort();
@@ -158,8 +170,19 @@ function processTrendData(txns, year, month, daysInMonth) {
 
     document.getElementById('loader-trend').classList.add('d-none');
 
+    const canvas = document.getElementById('cashflowChart');
+    const ctx = canvas.getContext('2d');
+
+    const incGrad = ctx.createLinearGradient(0, 0, 0, 260);
+    incGrad.addColorStop(0, 'rgba(22, 163, 74, 0.16)');
+    incGrad.addColorStop(1, 'rgba(22, 163, 74, 0.0)');
+
+    const expGrad = ctx.createLinearGradient(0, 0, 0, 260);
+    expGrad.addColorStop(0, 'rgba(220, 38, 38, 0.12)');
+    expGrad.addColorStop(1, 'rgba(220, 38, 38, 0.0)');
+
     if (cashflowChartInst) cashflowChartInst.destroy();
-    cashflowChartInst = new Chart(document.getElementById('cashflowChart'), {
+    cashflowChartInst = new Chart(ctx, {
         type: 'line',
         data: {
             labels: displayLabels,
@@ -168,45 +191,81 @@ function processTrendData(txns, year, month, daysInMonth) {
                     label: 'Income',
                     data: incomeData,
                     borderColor: '#16a34a',
-                    backgroundColor: 'rgba(22, 163, 74, 0.08)',
+                    backgroundColor: incGrad,
                     fill: true,
-                    tension: 0.25,
-                    pointRadius: 2,
+                    tension: 0.3,
+                    pointRadius: 0,
+                    pointHoverRadius: 5,
+                    pointHoverBackgroundColor: '#16a34a',
                     borderWidth: 2
                 },
                 {
                     label: 'Expense',
                     data: expenseData,
                     borderColor: '#dc2626',
-                    backgroundColor: 'rgba(220, 38, 38, 0.06)',
+                    backgroundColor: expGrad,
                     fill: true,
-                    tension: 0.25,
-                    pointRadius: 2,
+                    tension: 0.3,
+                    pointRadius: 0,
+                    pointHoverRadius: 5,
+                    pointHoverBackgroundColor: '#dc2626',
                     borderWidth: 2
                 }
             ]
         },
         options: {
+            responsive: true,
             maintainAspectRatio: false,
+            interaction: {
+                mode: 'index',
+                intersect: false
+            },
             plugins: {
                 legend: {
                     position: 'top',
                     align: 'end',
                     labels: {
-                        boxWidth: 10,
+                        boxWidth: 8,
+                        boxHeight: 8,
                         usePointStyle: true,
+                        pointStyle: 'circle',
+                        padding: 16,
                         font: { family: 'Plus Jakarta Sans', weight: '700', size: 11 }
+                    }
+                },
+                tooltip: {
+                    backgroundColor: '#0f172a',
+                    titleFont: { family: 'Plus Jakarta Sans', weight: '700', size: 11 },
+                    bodyFont: { family: 'Plus Jakarta Sans', weight: '600', size: 12 },
+                    padding: 10,
+                    cornerRadius: 4,
+                    callbacks: {
+                        title: items => `Day ${items[0].label}`,
+                        label: ctx => ` ${ctx.dataset.label}: ₹ ${ctx.parsed.y.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
                     }
                 }
             },
             scales: {
                 x: {
                     grid: { display: false },
-                    ticks: { font: { family: 'Plus Jakarta Sans', weight: '600', size: 10 } }
+                    border: { display: false },
+                    ticks: {
+                        maxTicksLimit: 10,
+                        autoSkip: true,
+                        color: '#6b7280',
+                        font: { family: 'Plus Jakarta Sans', weight: '600', size: 10 }
+                    }
                 },
                 y: {
-                    grid: { color: '#e5e7eb' },
-                    ticks: { font: { family: 'Plus Jakarta Sans', weight: '600', size: 10 } }
+                    beginAtZero: true,
+                    border: { display: false },
+                    grid: { color: '#f1f5f9' },
+                    ticks: {
+                        maxTicksLimit: 6,
+                        color: '#6b7280',
+                        font: { family: 'Plus Jakarta Sans', weight: '600', size: 10 },
+                        callback: val => formatCompactINR(val)
+                    }
                 }
             }
         }
@@ -218,12 +277,14 @@ function processMTDData(txns) {
     let mtdExpense = 0;
     let mtdCashIncome = 0;
     let mtdUpiIncome = 0;
+    let mtdCashExpense = 0;
+    let mtdUpiExpense = 0;
 
     const incomeCats = {};
     const expenseCats = {};
 
     txns.forEach(t => {
-        const amt = parseFloat(t.amount);
+        const amt = parseFloat(t.amount) || 0;
         const isSweep = t.reference_note && (t.reference_note.includes('Transferred to Master Vault') || t.reference_note.includes('Automated'));
         const cat = (t.category || 'OTHER').toUpperCase();
 
@@ -232,9 +293,13 @@ function processMTDData(txns) {
             incomeCats[cat] = (incomeCats[cat] || 0) + amt;
 
             if (t.payment_method === 'CASH') mtdCashIncome += amt;
-            if (t.payment_method === 'UPI') mtdUpiIncome += amt;
+            else mtdUpiIncome += amt;
         } else if (t.transaction_type === 'EXPENSE' && !isSweep) {
             mtdExpense += amt;
+
+            if (t.payment_method === 'CASH') mtdCashExpense += amt;
+            else mtdUpiExpense += amt;
+
             let expenseName = cat;
             if (t.reference_note && t.reference_note.trim().length > 0) {
                 expenseName = t.reference_note.split(' - ')[0].toUpperCase();
@@ -243,14 +308,18 @@ function processMTDData(txns) {
         }
     });
 
-    document.getElementById('mtd-income').innerText = mtdIncome.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    document.getElementById('mtd-expense').innerText = mtdExpense.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    document.getElementById('mtd-cash-in').innerText = mtdCashIncome.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    document.getElementById('mtd-upi-in').innerText = mtdUpiIncome.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const fmt = n => n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+    document.getElementById('mtd-income').innerText = fmt(mtdIncome);
+    document.getElementById('mtd-expense').innerText = fmt(mtdExpense);
+    document.getElementById('mtd-cash-in').innerText = fmt(mtdCashIncome);
+    document.getElementById('mtd-upi-in').innerText = fmt(mtdUpiIncome);
+    document.getElementById('mtd-cash-out').innerText = fmt(mtdCashExpense);
+    document.getElementById('mtd-upi-out').innerText = fmt(mtdUpiExpense);
 
     const net = mtdIncome - mtdExpense;
     const netEl = document.getElementById('mtd-profit');
-    netEl.innerText = `${net >= 0 ? '+' : '-'} ₹ ${Math.abs(net).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    netEl.innerText = `${net >= 0 ? '+' : '-'} ₹ ${fmt(Math.abs(net))}`;
     netEl.style.color = net >= 0 ? '#4ade80' : '#f87171';
 
     const sortedInc = Object.keys(incomeCats)
@@ -268,7 +337,7 @@ function processMTDData(txns) {
                 <div class="rank-body">
                     <div class="rank-top">
                         <span class="rank-name">${i.name}</span>
-                        <span class="rank-amt text-success">₹ ${i.total.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                        <span class="rank-amt text-success">₹ ${fmt(i.total)}</span>
                     </div>
                     <div class="rank-bar-track"><div class="rank-bar-fill up" style="width:${pct}%;"></div></div>
                 </div>
@@ -281,6 +350,7 @@ function processMTDData(txns) {
         .sort((a, b) => b.total - a.total)
         .slice(0, 5);
     const maxExp = sortedExp.length ? sortedExp[0].total : 0;
+    const totalTopExp = sortedExp.reduce((sum, e) => sum + e.total, 0);
     let expHtml = '';
 
     sortedExp.forEach((e, idx) => {
@@ -291,7 +361,7 @@ function processMTDData(txns) {
                 <div class="rank-body">
                     <div class="rank-top">
                         <span class="rank-name">${e.name}</span>
-                        <span class="rank-amt text-danger">₹ ${e.total.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                        <span class="rank-amt text-danger">₹ ${fmt(e.total)}</span>
                     </div>
                     <div class="rank-bar-track"><div class="rank-bar-fill down" style="width:${pct}%;"></div></div>
                 </div>
@@ -306,29 +376,50 @@ function processMTDData(txns) {
     expenseChartInst = new Chart(document.getElementById('expenseChart'), {
         type: 'doughnut',
         data: {
-            labels: sortedExp.length ? sortedExp.map(e => e.name) : ['NO EXPENSE'],
+            labels: sortedExp.length ? sortedExp.map(e => truncateLabel(e.name, 14)) : ['NO EXPENSE'],
             datasets: [{
                 data: sortedExp.length ? sortedExp.map(e => e.total) : [1],
                 backgroundColor: sortedExp.length
                     ? ['#0f172a', '#dc2626', '#2563eb', '#475569', '#94a3b8']
                     : ['#e5e7eb'],
-                borderWidth: 1,
-                borderColor: '#ffffff'
+                borderWidth: 2,
+                borderColor: '#ffffff',
+                hoverOffset: 4
             }]
         },
         options: {
+            responsive: true,
             maintainAspectRatio: false,
+            cutout: '68%',
             plugins: {
                 legend: {
                     position: 'bottom',
                     labels: {
-                        boxWidth: 10,
+                        boxWidth: 8,
+                        boxHeight: 8,
                         usePointStyle: true,
+                        pointStyle: 'circle',
+                        padding: 12,
+                        color: '#374151',
                         font: { size: 10, family: 'Plus Jakarta Sans', weight: '700' }
                     }
+                },
+                tooltip: {
+                    enabled: sortedExp.length > 0,
+                    backgroundColor: '#0f172a',
+                    bodyFont: { family: 'Plus Jakarta Sans', weight: '600', size: 12 },
+                    padding: 10,
+                    cornerRadius: 4,
+                    callbacks: {
+                        label: ctx => {
+                            const val = ctx.parsed;
+                            const pct = totalTopExp > 0 ? ((val / totalTopExp) * 100).toFixed(1) : 0;
+                            const fullName = sortedExp[ctx.dataIndex]?.name || ctx.label;
+                            return ` ${fullName}: ₹ ${fmt(val)} (${pct}%)`;
+                        }
+                    }
                 }
-            },
-            cutout: '70%'
+            }
         }
     });
 }
@@ -367,16 +458,14 @@ function renderCalendar(daysInMonth) {
    ENTERPRISE CATEGORIZED DAYBOOK 
    ====================================================================== */
 async function buildDailyCashbook(dateKey) {
-    // 1. Setup UI
     document.getElementById('cb-shop-name').innerText = currentShopName;
     const dateObj = new Date(dateKey);
-    
-    // Formatting: DD / MM / YYYY
+
     const dDay = String(dateObj.getDate()).padStart(2, '0');
     const dMonth = String(dateObj.getMonth() + 1).padStart(2, '0');
     const dYear = dateObj.getFullYear();
     document.getElementById('cb-date').innerText = `${dDay} / ${dMonth} / ${dYear}`;
-    
+
     const dayNames = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
     document.getElementById('cb-day').innerText = dayNames[dateObj.getDay()];
 
@@ -384,11 +473,9 @@ async function buildDailyCashbook(dateKey) {
     tbody.innerHTML = `<tr><td colspan="3" class="text-center py-5 text-muted fw-semibold"><div class="spinner-border spinner-border-sm text-secondary me-2"></div>Categorizing daybook...</td></tr>`;
     new bootstrap.Modal(document.getElementById('cashbookModal')).show();
 
-    // 2. Define timezone boundaries
     const startOfDay = new Date(`${dateKey}T00:00:00`).toISOString();
     const endOfDay = new Date(`${dateKey}T23:59:59.999`).toISOString();
 
-    // 3. Fetch day transactions
     const { data: dayTxns, error: dayError } = await supabaseClient
         .from('daily_transactions')
         .select('*, vendors(name), staff(name)')
@@ -401,50 +488,45 @@ async function buildDailyCashbook(dateKey) {
         return;
     }
 
-    // 4. Categorize Data
     let incCash = [], incUpi = [];
     let expCash = [], expUpi = [];
     let expWage = [];
-    
+
     if (dayTxns) {
         dayTxns.forEach(tx => {
             const isSweep = tx.reference_note && (tx.reference_note.includes('Transferred to Master Vault') || tx.reference_note.includes('Automated'));
             if (isSweep) return;
 
-            const amt = parseFloat(tx.amount);
+            const amt = parseFloat(tx.amount) || 0;
             const isIncome = tx.transaction_type === 'INCOME';
             const isCash = tx.payment_method === 'CASH';
 
-            // Resolve name
             let name = tx.reference_note || tx.category.toUpperCase();
             if (tx.category === 'vendor' && tx.vendors) name = tx.vendors.name;
             else if (tx.category === 'finance' && tx.vendors) name = tx.vendors.name;
             else if (tx.category === 'staff' && tx.staff) name = tx.staff.name;
 
-            // Route to buckets based on the screenshot logic
             if (isIncome) {
-                if (isCash) incCash.push({name, amt});
-                else incUpi.push({name, amt});
+                if (isCash) incCash.push({ name, amt });
+                else incUpi.push({ name, amt });
             } else {
                 if (tx.category === 'staff') {
-                    expWage.push({name, amt});
+                    expWage.push({ name, amt });
                 } else if (isCash) {
-                    expCash.push({name, amt});
+                    expCash.push({ name, amt });
                 } else {
-                    expUpi.push({name, amt});
+                    expUpi.push({ name, amt });
                 }
             }
         });
     }
 
-    // 5. Build HTML (Mobile block-card style exactly matching screenshot)
     let rowsHtml = '';
-    
+
     const generateRow = (name, dr, cr) => {
         const drStr = dr ? dr.toFixed(2) : '-';
         const crStr = cr ? cr.toFixed(2) : '-';
-        
-        // Desktop uses tr/td, Mobile uses flex cards via CSS media query override
+
         return `
             <tr class="mobile-card-row">
                 <td data-label="Particulars" class="item-indent">${name}</td>
@@ -454,26 +536,22 @@ async function buildDailyCashbook(dateKey) {
         `;
     };
 
-    // --- INCOME ---
     if (incCash.length > 0 || incUpi.length > 0) {
         rowsHtml += `<tr class="group-header"><td colspan="3">Income</td></tr>`;
         incCash.forEach(i => rowsHtml += generateRow(`CASH: ${i.name}`, null, i.amt));
         incUpi.forEach(i => rowsHtml += generateRow(`UPI: ${i.name}`, null, i.amt));
     }
 
-    // --- CASH EXPENSE ---
     if (expCash.length > 0) {
         rowsHtml += `<tr class="group-header"><td colspan="3">Expense (Cash)</td></tr>`;
         expCash.forEach(e => rowsHtml += generateRow(e.name, e.amt, null));
     }
 
-    // --- DIGITAL EXPENSE ---
     if (expUpi.length > 0) {
         rowsHtml += `<tr class="group-header"><td colspan="3">Expense (GPay / Digital)</td></tr>`;
         expUpi.forEach(e => rowsHtml += generateRow(e.name, e.amt, null));
     }
 
-    // --- WAGE ---
     if (expWage.length > 0) {
         rowsHtml += `<tr class="group-header"><td colspan="3">Wage</td></tr>`;
         expWage.forEach(w => rowsHtml += generateRow(w.name, w.amt, null));
